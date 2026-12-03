@@ -81,6 +81,7 @@ export {
   VOICE_FALLBACK_TTS_VOICES,
   VOICE_FALLBACK_REALTIME_VOICES,
   VOICE_UI_PRESETS,
+  ELEVEN_VOICES,
 } from './voice/catalog.js'
 
 export type {
@@ -89,6 +90,7 @@ export type {
   VoiceOption,
   LanguageOption,
   VoicePipelineUiPreset,
+  ElevenVoice,
 } from './voice/catalog.js'
 
 // Pipeline types

@@ -178,6 +178,34 @@ export const VOICE_FALLBACK_STT_LANGUAGES: LanguageOption[] = [
   { value: 'multi', label: 'Multi-language' },
 ]
 
+export interface ElevenVoice {
+  id: string
+  name: string
+  gender: 'female' | 'male'
+  language: string
+  description: string
+}
+
+/**
+ * Eleven's voices, as LEX (lexdictum.es) speaks: native Castilian voices from ElevenLabs' Voice
+ * Library, each with a two-year notice before its owner can withdraw it. The library needs a
+ * paid ElevenLabs plan; on the free one the API refuses them.
+ */
+export const ELEVEN_VOICES: ElevenVoice[] = [
+  { id: '7ilYbYb99yBZGMUUKSaf', name: 'Alex', gender: 'male', language: 'es-ES', description: 'Neutral, clear and calm' },
+  { id: 'ERYLdjEaddaiN9sDjaMX', name: 'Gabriela', gender: 'female', language: 'es-ES', description: 'Bright and professional' },
+  { id: 'ZCh4e9eZSUf41K4cmCEL', name: 'Emilio', gender: 'male', language: 'es-ES', description: 'Warm, firm and convincing' },
+  { id: 'KHCvMklQZZo0O30ERnVn', name: 'Sara', gender: 'female', language: 'es-ES', description: 'Kind and full of nuance' },
+  { id: '5IDdqnXnlsZ1FCxoOFYg', name: 'Jesús', gender: 'male', language: 'es-ES', description: 'Deep, firm and reassuring' },
+  { id: 'SDVJaMLoJa7wc3s2sn7d', name: 'Lydia', gender: 'female', language: 'es-ES', description: 'Warm, energetic and confident' },
+  { id: 'y6WtESLj18d0diFRruBs', name: 'David', gender: 'male', language: 'es-ES', description: 'Young, clear, calm and elegant' },
+  { id: '1eHrpOW5l98cxiSRjbzJ', name: 'Raquel', gender: 'female', language: 'es-ES', description: 'Young, bright and cheerful' },
+  { id: '43h7ymOnaaYdWr3dRbsS', name: 'Jaime', gender: 'male', language: 'es-ES', description: 'Confident, clear and warm' },
+  { id: 'RgXx32WYOGrd7gFNifSf', name: 'Eva', gender: 'female', language: 'es-ES', description: 'Warm, soft and convincing' },
+  { id: '5egO01tkUjEzu7xSSE8M', name: 'Carmelo', gender: 'male', language: 'es-ES', description: 'Mature, deep and unhurried' },
+  { id: '9oWKy782oltLmeuOUdq7', name: 'Alegría', gender: 'female', language: 'es-ES', description: 'Older, diplomatic and confident' },
+]
+
 export const VOICE_FALLBACK_TTS_VOICES: Partial<Record<TTSProvider, VoiceOption[]>> = {
   cartesia: [
     { id: '79a125e8-cd45-4c13-8a67-188112f4dd22', name: 'British Lady (Sophia)', category: 'Female EN' },
@@ -186,6 +214,7 @@ export const VOICE_FALLBACK_TTS_VOICES: Partial<Record<TTSProvider, VoiceOption[
   elevenlabs: [
     { id: '21m00Tcm4TlvDq8ikWAM', name: 'Rachel', category: 'Female' },
     { id: 'pNInz6obpgDQGcFmaJgB', name: 'Adam', category: 'Male' },
+    ...ELEVEN_VOICES.map(({ id, name, gender }) => ({ id, name, category: gender === 'female' ? 'Female ES' : 'Male ES' })),
   ],
   openai: [
     { id: 'alloy', name: 'Alloy', category: 'Neutral' },
