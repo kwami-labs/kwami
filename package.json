@@ -161,6 +161,8 @@
       "picomatch": ">=4.0.4",
       "postcss": ">=8.5.18",
       "conventional-changelog-writer": ">=9.3.0",
+      "cross-spawn@7": "^7.1.0",
+      "ws@8": "^8.23.0",
       "undici@6": "6.29.1",
       "undici@7": "7.30.1"
     }
