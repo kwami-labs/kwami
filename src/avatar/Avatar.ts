@@ -6,6 +6,7 @@ import { BlackHole } from './renderers/black-hole/index.js'
 import { ParticlesFace } from './renderers/particles-face/index.js'
 import { EyeIris } from './renderers/eye-iris/index.js'
 import { Jarvis } from './renderers/jarvis/index.js'
+import { Eleven, elevenPalettePresets, randomElevenColors, type ElevenPalettePreset } from './renderers/eleven/index.js'
 import { KwamiAudio } from './audio/index.js'
 import { logger } from '../utils/logger.js'
 import * as THREE from 'three'
@@ -25,6 +26,7 @@ export class Avatar {
   private particlesFace: ParticlesFace | null = null
   private eyeIris: EyeIris | null = null
   private jarvis: Jarvis | null = null
+  private eleven: Eleven | null = null
   private audio: KwamiAudio
   private currentState: KwamiState = 'idle'
   private resizeObserver: ResizeObserver | null = null
@@ -110,11 +112,13 @@ export class Avatar {
     this.particlesFace?.dispose()
     this.eyeIris?.dispose()
     this.jarvis?.dispose()
+    this.eleven?.dispose()
     this.blobXyz = null
     this.blackHole = null
     this.particlesFace = null
     this.eyeIris = null
     this.jarvis = null
+    this.eleven = null
   }
 
   private initRenderer(): void {
@@ -135,6 +139,9 @@ export class Avatar {
     } else if (rendererType === 'jarvis') {
       this.currentRenderer = 'jarvis'
       this.initJarvisRenderer()
+    } else if (rendererType === 'eleven') {
+      this.currentRenderer = 'eleven'
+      this.initElevenRenderer()
     } else {
       logger.warn(`Renderer type "${rendererType}" not supported, falling back to blob-xyz`)
       this.currentRenderer = 'blob-xyz'
@@ -145,9 +152,9 @@ export class Avatar {
 
   private updateSceneControlsForRenderer(): void {
     if (!this.scene.controls) return
-    // eye-iris and jarvis are camera-facing and handle pointer interaction themselves.
+    // eye-iris, jarvis and eleven are camera-facing: orbiting round them only skews them.
     this.scene.controls.enabled =
-      this.sceneControlsInitiallyEnabled && this.currentRenderer !== 'eye-iris' && this.currentRenderer !== 'jarvis'
+      this.sceneControlsInitiallyEnabled && !['eye-iris', 'jarvis', 'eleven'].includes(this.currentRenderer)
   }
 
   private initBlobXyzRenderer(): void {
@@ -276,6 +283,14 @@ export class Avatar {
     this.jarvis.setState(this.currentState)
   }
 
+  private initElevenRenderer(): void {
+    this.eleven = new Eleven(this.scene.scene, this.scene.camera, this.scene.renderer, {
+      ...(this.config.eleven ?? {}),
+      audio: this.audio,
+    })
+    this.eleven.setState(this.currentState)
+  }
+
   private setupResizeHandling(): void {
     this.resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -343,6 +358,7 @@ export class Avatar {
     if (this.currentRenderer === 'jarvis' && this.jarvis) {
       this.jarvis.setState(state)
     }
+    this.eleven?.setState(state)
 
     logger.debug(`Avatar state changed: ${previousState} → ${state}`)
   }
@@ -395,6 +411,8 @@ export class Avatar {
       this.initEyeIrisRenderer()
     } else if (newRenderer === 'jarvis') {
       this.initJarvisRenderer()
+    } else if (newRenderer === 'eleven') {
+      this.initElevenRenderer()
     }
     this.updateSceneControlsForRenderer()
 
@@ -435,6 +453,10 @@ export class Avatar {
 
   getJarvis(): Jarvis | null {
     return this.jarvis
+  }
+
+  getEleven(): Eleven | null {
+    return this.eleven
   }
 
   /**
@@ -542,6 +564,11 @@ export class Avatar {
     } else if (this.currentRenderer === 'jarvis') {
       const palettes = ['holo-cyan', 'neon-violet', 'arc-white', 'alert-amber'] as const
       this.jarvis?.setPalettePreset(palettes[Math.floor(Math.random() * palettes.length)]!)
+    } else if (this.currentRenderer === 'eleven') {
+      // Half the time one of the templates, half a pair of its own.
+      const presets = Object.keys(elevenPalettePresets) as ElevenPalettePreset[]
+      if (Math.random() < 0.5) this.eleven?.setPalettePreset(presets[Math.floor(Math.random() * presets.length)] ?? 'eleven')
+      else this.eleven?.setColors(randomElevenColors())
     }
   }
 

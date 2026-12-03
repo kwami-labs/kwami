@@ -243,7 +243,13 @@ test.describe('Kwami on a canvas', () => {
     await boot(page);
     await page.evaluate(() => window.kwamiE2E.create({ avatar: { renderer: 'particles-face' } }));
 
-    for (const renderer of ['particles-face', 'eye-iris', 'blob-xyz', 'black-hole'] as const) {
+    for (const renderer of [
+      'particles-face',
+      'eye-iris',
+      'eleven',
+      'blob-xyz',
+      'black-hole',
+    ] as const) {
       const active = await page.evaluate((r) => window.kwamiE2E.switchRenderer(r), renderer);
       expect(active).toBe(renderer);
       await expect
@@ -263,7 +269,13 @@ test.describe('Kwami on a canvas', () => {
       .toBeGreaterThan(0);
 
     const { before, after } = await page.evaluate(() =>
-      window.kwamiE2E.cycleRenderers(['black-hole', 'particles-face', 'eye-iris', 'blob-xyz']),
+      window.kwamiE2E.cycleRenderers([
+        'black-hole',
+        'particles-face',
+        'eye-iris',
+        'eleven',
+        'blob-xyz',
+      ]),
     );
 
     expect(after.geometries).toBeLessThanOrEqual(before.geometries);

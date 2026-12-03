@@ -24,6 +24,15 @@ export type {
   JarvisAudioFrame,
 } from './renderers/jarvis/index.js'
 export {
+  Eleven,
+  elevenPalettePresets,
+  elevenAccent,
+  elevenVolumes,
+  elevenVoiceLevel,
+  randomElevenColors,
+} from './renderers/eleven/index.js'
+export type { ElevenColors, ElevenConfig, ElevenOptions, ElevenPalettePreset } from './renderers/eleven/index.js'
+export {
   avatarBlobPresets,
   avatarBlackHolePresets,
   avatarEyeIrisPresets,

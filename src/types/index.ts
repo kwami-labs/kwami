@@ -76,7 +76,7 @@ export interface KwamiCallbacks {
 // Avatar
 // -----------------------------------------------------------------------------
 
-export type AvatarRendererType = 'blob-xyz' | 'black-hole' | 'particles-face' | 'eye-iris' | 'jarvis'
+export type AvatarRendererType = 'blob-xyz' | 'black-hole' | 'particles-face' | 'eye-iris' | 'jarvis' | 'eleven'
 
 export interface AvatarConfig {
   renderer?: AvatarRendererType
@@ -85,6 +85,7 @@ export interface AvatarConfig {
   particlesFace?: ParticlesFaceConfig
   eyeIris?: EyeIrisConfig
   jarvis?: JarvisAvatarConfig
+  eleven?: ElevenAvatarConfig
   scene?: SceneConfig
   interaction?: InteractionConfig
   audio?: {
@@ -168,6 +169,15 @@ export interface EyeIrisConfig {
     pupilMotionStrength?: number
   }
   scale?: number
+}
+
+/** Declarative config for the `eleven` renderer: the ElevenLabs orb. */
+export interface ElevenAvatarConfig {
+  palettePreset?: 'eleven' | 'sand' | 'silver' | 'ocean' | 'sunset' | 'mint' | 'violet' | 'rose'
+  /** The darker and the lighter end of its ramp (hex); overrides the preset's. */
+  colors?: [string, string]
+  /** How much of the view's shorter half the disc fills (0..1, default 0.66). */
+  fill?: number
 }
 
 /** Declarative config for the `jarvis` renderer (see `JarvisConfig` for field docs). */
