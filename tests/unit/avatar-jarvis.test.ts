@@ -7,7 +7,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * here. The renderer bodies themselves stay on the browser layer.
  */
 
-const { jarvisInstances, blobInstances, MockJarvis, MockBlob, MockScene } = vi.hoisted(() => {
+const {
+  jarvisInstances,
+  blobInstances,
+  elevenInstances,
+  MockJarvis,
+  MockBlob,
+  MockEleven,
+  MockScene,
+} = vi.hoisted(() => {
   const jarvisInstances: MockJarvis[] = [];
   const blobInstances: MockBlob[] = [];
 
@@ -53,7 +61,28 @@ const { jarvisInstances, blobInstances, MockJarvis, MockBlob, MockScene } = vi.h
     onContextChange = vi.fn();
   }
 
-  return { jarvisInstances, blobInstances, MockJarvis, MockBlob, MockScene };
+  const elevenInstances: MockEleven[] = [];
+
+  class MockEleven {
+    setState = vi.fn();
+    dispose = vi.fn();
+    setPalettePreset = vi.fn();
+    setColors = vi.fn();
+
+    constructor() {
+      elevenInstances.push(this);
+    }
+  }
+
+  return {
+    jarvisInstances,
+    blobInstances,
+    elevenInstances,
+    MockJarvis,
+    MockBlob,
+    MockEleven,
+    MockScene,
+  };
 });
 
 vi.mock('../../src/avatar/scene/index.js', () => ({ Scene: MockScene }));
@@ -77,6 +106,11 @@ vi.mock('../../src/avatar/renderers/eye-iris/index.js', () => ({
     dispose = vi.fn();
     setState = vi.fn();
   },
+}));
+vi.mock('../../src/avatar/renderers/eleven/index.js', () => ({
+  Eleven: MockEleven,
+  elevenPalettePresets: { eleven: ['#cadcfc', '#a0b9d1'] },
+  randomElevenColors: () => ['#112233', '#445566'],
 }));
 vi.mock('../../src/avatar/audio/index.js', () => ({
   KwamiAudio: class {
@@ -106,6 +140,7 @@ function canvas(): HTMLCanvasElement {
 afterEach(() => {
   jarvisInstances.length = 0;
   blobInstances.length = 0;
+  elevenInstances.length = 0;
   resizeCallback = null;
   vi.unstubAllGlobals();
 });
@@ -178,5 +213,41 @@ describe('Avatar jarvis orchestration', () => {
     expect(avatar.getScene().controls?.enabled).toBe(false);
 
     avatar.dispose();
+  });
+});
+
+describe('Avatar eleven orchestration', () => {
+  it('builds the orb, disables orbit controls, forwards state and randomizes it', () => {
+    vi.stubGlobal('ResizeObserver', RecordingResizeObserver);
+    const avatar = new Avatar(canvas(), {
+      renderer: 'eleven',
+      eleven: { palettePreset: 'eleven' },
+    });
+    const eleven = elevenInstances[0]!;
+
+    expect(avatar.getRendererType()).toBe('eleven');
+    expect(avatar.getEleven()).toBe(eleven);
+    expect(avatar.getScene().controls?.enabled).toBe(false);
+
+    avatar.setState('listening');
+    expect(eleven.setState).toHaveBeenLastCalledWith('listening');
+
+    const random = vi.spyOn(Math, 'random');
+    random.mockReturnValue(0.1);
+    avatar.randomize();
+    expect(eleven.setPalettePreset).toHaveBeenCalledWith('eleven');
+    random.mockReturnValue(0.9);
+    avatar.randomize();
+    expect(eleven.setColors).toHaveBeenCalledWith(['#112233', '#445566']);
+    random.mockRestore();
+
+    avatar.switchRenderer('jarvis');
+    expect(eleven.dispose).toHaveBeenCalledOnce();
+    expect(avatar.getEleven()).toBeNull();
+
+    avatar.switchRenderer('eleven');
+    expect(elevenInstances[1]!.setState).toHaveBeenCalledWith('listening');
+    avatar.dispose();
+    expect(elevenInstances[1]!.dispose).toHaveBeenCalledOnce();
   });
 });
