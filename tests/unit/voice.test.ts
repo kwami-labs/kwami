@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ELEVEN_VOICES,
+  VOICE_FALLBACK_TTS_VOICES,
   buildLLMDescriptor,
   buildSTTDescriptor,
   buildTTSDescriptor,
@@ -143,5 +145,17 @@ describe('preset voice lookup', () => {
 
   it('returns the whole list for an empty filter', () => {
     expect(filterPresetVoices({})).toHaveLength(PRESET_VOICES.length);
+  });
+});
+
+describe('Eleven voices', () => {
+  it('lists LEX Castilian voices with unique ids, in the ElevenLabs fallback too', () => {
+    expect(ELEVEN_VOICES).toHaveLength(12);
+    expect(new Set(ELEVEN_VOICES.map((v) => v.id)).size).toBe(12);
+    const fallback = VOICE_FALLBACK_TTS_VOICES.elevenlabs?.map((v) => v.id) ?? [];
+    for (const voice of ELEVEN_VOICES) {
+      expect(voice.language).toBe('es-ES');
+      expect(fallback).toContain(voice.id);
+    }
   });
 });

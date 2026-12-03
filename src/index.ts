@@ -21,6 +21,7 @@ export type {
   JarvisPanelId,
   JarvisAudioFrame,
 } from './avatar/index.js'
+export type { ElevenVoice } from './agent/index.js'
 export { Agent } from './agent/index.js'
 export { Soul } from './soul/index.js'
 export { Memory } from './memory/index.js'
@@ -100,6 +101,7 @@ export {
   VOICE_REALTIME_MODELS,
   VOICE_FALLBACK_STT_LANGUAGES,
   VOICE_FALLBACK_TTS_VOICES,
+  ELEVEN_VOICES,
   VOICE_FALLBACK_REALTIME_VOICES,
   VOICE_UI_PRESETS,
 } from './agent/index.js'
