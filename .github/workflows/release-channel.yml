@@ -140,9 +140,13 @@ jobs:
 
       # package.json's repository URL is HTTPS, and semantic-release would push over it with
       # GITHUB_TOKEN — which the channel rulesets reject. Point it at the deploy-key remote.
+      #
+      # semantic-release takes the branch it releases from GITHUB_REF, and under `workflow_run`
+      # that is the default branch, whatever was checked out. Unset, a dev release is cut as a
+      # stable one and pushed onto main (2.4.0 was).
       - name: Release
         if: env.skip != 'true'
-        run: pnpm release --repository-url "git@github.com:${GITHUB_REPOSITORY}.git"
+        run: GITHUB_REF="refs/heads/${RELEASE_BRANCH}" pnpm release --repository-url "git@github.com:${GITHUB_REPOSITORY}.git"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Absent on a repo that has not been given a token: .releaserc.cjs then skips the
