@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 New releases are prepended by semantic-release from Conventional Commits. Historical
 entries below the automation baseline were reconstructed from git history.
 
+## [2.4.0](https://github.com/kwami-labs/kwami/compare/v2.3.1...v2.4.0) (2026-12-03)
+
+### Features
+
+* **avatar:** add the eleven renderer, the ElevenLabs orb ([d5c7605](https://github.com/kwami-labs/kwami/commit/d5c76053f892329459cf6b431589091a0cbec6ff))
+* **voice:** add Eleven's Castilian ElevenLabs voices ([363f474](https://github.com/kwami-labs/kwami/commit/363f4743f50118f04f4f98af303b05a893d4705a))
+
+### Build & Dependencies
+
+* **deps:** lift cross-spawn and ws past today's advisories ([e2d8301](https://github.com/kwami-labs/kwami/commit/e2d8301235d544322dc05cb6f908c45348255659))
+
 ## [2.3.1](https://github.com/kwami-labs/kwami/compare/v2.3.0...v2.3.1) (2026-11-22)
 
 ### Performance
