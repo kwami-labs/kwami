@@ -40,6 +40,11 @@ describe('the release push', () => {
     );
   });
 
+  // Under `workflow_run`, GITHUB_REF names the default branch; semantic-release reads it.
+  it('releases the branch it was handed, not the one GITHUB_REF names', () => {
+    assert.match(channel, /GITHUB_REF="refs\/heads\/\$\{RELEASE_BRANCH\}" pnpm release /);
+  });
+
   it('is handed the key by both callers', () => {
     for (const caller of [cd, release]) {
       assert.match(caller, /RELEASE_DEPLOY_KEY:\s*\$\{\{\s*secrets\.RELEASE_DEPLOY_KEY\s*\}\}/);
