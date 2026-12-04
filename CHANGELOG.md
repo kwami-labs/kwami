@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 New releases are prepended by semantic-release from Conventional Commits. Historical
 entries below the automation baseline were reconstructed from git history.
 
+## [2.4.1](https://github.com/kwami-labs/kwami/compare/v2.4.0...v2.4.1) (2026-12-04)
+
+### Bug Fixes
+
+* **build:** keep build-machine paths out of dist ([#183](https://github.com/kwami-labs/kwami/issues/183)) ([6cc1d56](https://github.com/kwami-labs/kwami/commit/6cc1d56b75b71657acc3068af5b43b9514878c7f))
+
 ## [2.4.0](https://github.com/kwami-labs/kwami/compare/v2.3.1...v2.4.0) (2026-12-03)
 
 ### Features
