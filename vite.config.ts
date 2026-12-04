@@ -1,9 +1,17 @@
 import { defineConfig, type Plugin } from 'vite';
-import { resolve, dirname, extname } from 'path';
+import { resolve, dirname, extname, relative } from 'path';
 import { fileURLToPath } from 'url';
 import { readFileSync } from 'fs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
+const srcDir = resolve(__dirname, 'src')
+
+/**
+ * Ids for the inline plugins' virtual modules, relative to `src/`. With absolute paths, the build
+ * machine's folders would end up in `dist/`, in file names and in the comments naming each module.
+ */
+const virtualId = (kind: string, importer: string, source: string) =>
+  `\0${kind}:${relative(srcDir, resolve(dirname(importer), source)).replaceAll('\\', '/')}`
 
 /**
  * Plugin to inline ?raw imports in library mode.
@@ -15,15 +23,13 @@ function inlineRawPlugin(): Plugin {
     enforce: 'pre',
     resolveId(source, importer) {
       if (source.endsWith('?raw') && importer) {
-        const cleanPath = source.slice(0, -4) // remove ?raw
-        const absolutePath = resolve(dirname(importer), cleanPath)
-        return `\0raw:${absolutePath}`
+        return virtualId('raw', importer, source.slice(0, -4)) // without ?raw
       }
       return null
     },
     load(id) {
       if (id.startsWith('\0raw:')) {
-        const filePath = id.slice(5)
+        const filePath = resolve(srcDir, id.slice(5))
         const content = readFileSync(filePath, 'utf-8')
         return `export default ${JSON.stringify(content)};`
       }
@@ -52,14 +58,13 @@ function inlineImagePlugin(): Plugin {
     resolveId(source, importer) {
       const ext = extname(source).toLowerCase()
       if (imageExtensions.includes(ext) && importer) {
-        const absolutePath = resolve(dirname(importer), source)
-        return `\0image:${absolutePath}`
+        return virtualId('image', importer, source)
       }
       return null
     },
     load(id) {
       if (id.startsWith('\0image:')) {
-        const filePath = id.slice(7)
+        const filePath = resolve(srcDir, id.slice(7))
         const ext = extname(filePath).toLowerCase()
         const mimeType = mimeTypes[ext] || 'application/octet-stream'
         const content = readFileSync(filePath)
@@ -101,7 +106,12 @@ export default defineConfig({
       output: {
         preserveModules: true,
         preserveModulesRoot: 'src',
-        entryFileNames: '[name].js',
+        // `[name]` puts virtual modules under `_virtual/`. Put the inline plugins' ones next to
+        // the file they inline instead: `skins/chrome/vertex.glsl` becomes `vertex.glsl.js`.
+        entryFileNames: (chunk) => {
+          const inlined = /^\0(?:raw|image):(.+)$/.exec(chunk.facadeModuleId ?? '')
+          return inlined ? `${inlined[1]}.js` : '[name].js'
+        },
       },
     },
     // Maps were 750 KB of a 1.5 MB unpacked payload and embed the whole of `src/` via
