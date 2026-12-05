@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 New releases are prepended by semantic-release from Conventional Commits. Historical
 entries below the automation baseline were reconstructed from git history.
 
+## [2.4.2-dev.1](https://github.com/kwami-labs/kwami/compare/v2.4.1...v2.4.2-dev.1) (2026-12-05)
+
+### Build & Dependencies
+
+* **deps:** bump the minor-and-patch group across 1 directory with 4 updates ([#184](https://github.com/kwami-labs/kwami/issues/184)) ([866e62b](https://github.com/kwami-labs/kwami/commit/866e62b26f0e98f80bc2498938d2645b88359011))
+
 ## [2.4.1](https://github.com/kwami-labs/kwami/compare/v2.4.0...v2.4.1) (2026-12-04)
 
 ### Bug Fixes
