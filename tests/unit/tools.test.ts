@@ -122,3 +122,76 @@ describe('ToolRegistry.dispose', () => {
     expect(registry.getAll()).toEqual([]);
   });
 });
+
+/** Connects `server` to `registry` with these tools: the MCP client lists none until the SDK lands. */
+async function connectWithTools(registry: ToolRegistry, server: string, names: string[]) {
+  await registry.connectMCP({ name: server, url: 'http://localhost' });
+  const clients = (registry as unknown as { mcpClients: Map<string, object> }).mcpClients;
+  const proto = Object.getPrototypeOf(clients.get(server)) as { listTools: () => Promise<unknown> };
+  vi.spyOn(proto, 'listTools').mockResolvedValueOnce(
+    names.map((name) => ({ name, description: name })),
+  );
+  await registry.connectMCP({ name: server, url: 'http://localhost' });
+}
+
+describe('ToolRegistry MCP servers', () => {
+  it("registers a server's tools with handlers that call it", async () => {
+    const registry = new ToolRegistry();
+
+    await connectWithTools(registry, 'files', ['read_file']);
+
+    await expect(registry.execute('read_file', {})).resolves.toBeNull();
+  });
+
+  it("drops only that server's tools when it disconnects", async () => {
+    const registry = new ToolRegistry({ custom: [{ name: 'weather', description: 'w' }] });
+    await connectWithTools(registry, 'files', ['read_file', 'write_file']);
+
+    await registry.disconnectMCP('files');
+
+    expect(registry.getAll().map((tool) => tool.name)).toEqual(['weather']);
+    await expect(registry.execute('read_file', {})).rejects.toThrow('Tool not found: read_file');
+  });
+
+  it('ignores a server that was never connected', async () => {
+    const registry = new ToolRegistry({ custom: [{ name: 'weather', description: 'w' }] });
+
+    await registry.disconnectMCP('nope');
+
+    expect(registry.getAll()).toHaveLength(1);
+  });
+});
+
+describe('ToolRegistry.ready', () => {
+  const servers = [
+    { name: 'a', url: 'http://a' },
+    { name: 'b', url: 'http://b' },
+  ];
+
+  it('connects the configured servers once, however often it is awaited', async () => {
+    const connect = vi.spyOn(ToolRegistry.prototype, 'connectMCP').mockResolvedValue();
+    const registry = new ToolRegistry({ mcp: servers });
+
+    await Promise.all([registry.ready(), registry.ready()]);
+    await registry.ready();
+
+    expect(connect).toHaveBeenCalledTimes(2);
+    connect.mockRestore();
+  });
+
+  it('resolves even when a server fails to connect', async () => {
+    const connect = vi
+      .spyOn(ToolRegistry.prototype, 'connectMCP')
+      .mockRejectedValueOnce(new Error('refused'))
+      .mockResolvedValueOnce();
+    const registry = new ToolRegistry({ mcp: servers });
+
+    await expect(registry.ready()).resolves.toBeUndefined();
+    expect(connect).toHaveBeenCalledTimes(2);
+    connect.mockRestore();
+  });
+
+  it('has nothing to do without servers', async () => {
+    await expect(new ToolRegistry().ready()).resolves.toBeUndefined();
+  });
+});

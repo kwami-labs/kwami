@@ -18,6 +18,8 @@ export class ToolRegistry {
   private config: ToolsConfig
   private tools: Map<string, ToolDefinition> = new Map()
   private mcpClients: Map<string, MCPClient> = new Map()
+  /** The names of the tools each MCP server registered, to drop them when it disconnects. */
+  private mcpTools: Map<string, string[]> = new Map()
   private readyPromise: Promise<void> | null = null
 
   constructor(config?: ToolsConfig) {
@@ -146,6 +148,7 @@ export class ToolRegistry {
         handler: async (params) => client.callTool(tool.name, params),
       })
     }
+    this.mcpTools.set(config.name, tools.map((tool) => tool.name))
   }
 
   /**
@@ -156,6 +159,11 @@ export class ToolRegistry {
     if (client) {
       await client.disconnect()
       this.mcpClients.delete(name)
+      // Its tools would otherwise stay offered to the model, with handlers that call a closed client.
+      for (const tool of this.mcpTools.get(name) ?? []) {
+        this.unregister(tool)
+      }
+      this.mcpTools.delete(name)
       logger.info(`Disconnected from MCP server: ${name}`)
     }
   }
@@ -169,6 +177,7 @@ export class ToolRegistry {
       logger.info(`Disconnected from MCP server: ${name}`)
     }
     this.mcpClients.clear()
+    this.mcpTools.clear()
     this.tools.clear()
   }
 }
