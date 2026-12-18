@@ -233,6 +233,12 @@ export function isAgentIdentity(identity: string, config?: AgentIdentityConfig):
     (lower.includes('kwami') && !lower.includes('user'))
 }
 
+/** Biggest message sent as one data packet; LiveKit drops those over ~15 KB. */
+export const MAX_AGENT_PACKET_BYTES = 14_000
+
+/** Topic of the text stream that carries a message too big for a data packet. */
+export const AGENT_DATA_STREAM_TOPIC = 'kwami.data'
+
 /**
  * LiveKit Pipeline Implementation
  * 
@@ -252,6 +258,8 @@ class LiveKitPipeline implements AgentPipeline {
   private pendingForAgent: Array<{ data: Uint8Array<ArrayBuffer>; what: string }> = []
   private agentConfig: Uint8Array<ArrayBuffer> | null = null
   private agentJoins = 0
+  /** The text stream being sent, if any. Later messages wait for it (see `deliver`). */
+  private streaming: Promise<void> | null = null
   private localAudioTrack: LocalAudioTrack | null = null
   private agentAudioStream: MediaStream | null = null
   private _sendDataHandler: EventListener | null = null
@@ -305,9 +313,41 @@ class LiveKitPipeline implements AgentPipeline {
       logger.debug(`Agent not in the room yet; queued ${what}`)
       return
     }
-    this.room.localParticipant.publishData(data, { reliable: true }).catch((err: unknown) => {
+    this.deliver(data, what).catch((err: unknown) => {
       this.emitError(new Error(`Failed to send ${what}: ${err instanceof Error ? err.message : String(err)}`))
     })
+  }
+
+  /**
+   * One message to the agent: a data packet, or a text stream when it is too big for one.
+   *
+   * LiveKit drops a data packet over ~15 KB without an error on either side. The full config
+   * carries every tool the app registers (eighty-odd, with their schemas), so it never reached
+   * the agent: each call started on the agent's placeholder voice and without the app's tools,
+   * and only the small updates sent after it got through. A text stream has no size limit; the
+   * agent reads the `AGENT_DATA_STREAM_TOPIC` stream into the same router as the packets.
+   *
+   * A stream takes several packets, so whatever is sent during one waits for it: an update that
+   * overtook the full config would be overwritten by the older values in it.
+   */
+  private async deliver(data: Uint8Array<ArrayBuffer>, what: string): Promise<void> {
+    const room = this.room
+    if (!room) return
+    while (this.streaming) await this.streaming
+    if (this.room !== room) return
+    if (data.byteLength <= MAX_AGENT_PACKET_BYTES) {
+      await room.localParticipant.publishData(data, { reliable: true })
+      return
+    }
+    logger.debug(`Sending ${what} as a text stream (${data.byteLength} bytes)`)
+    const sent = room.localParticipant.sendText(new TextDecoder().decode(data), {
+      topic: AGENT_DATA_STREAM_TOPIC,
+    })
+    const done = () => {
+      this.streaming = null
+    }
+    this.streaming = sent.then(done, done)
+    await sent
   }
 
   /**
@@ -349,7 +389,7 @@ class LiveKitPipeline implements AgentPipeline {
   private publish(message: unknown, what: string): void {
     if (!this.room) return
     const data = new TextEncoder().encode(JSON.stringify(message))
-    this.room.localParticipant.publishData(data, { reliable: true }).catch((err: unknown) => {
+    this.deliver(data, what).catch((err: unknown) => {
       this.emitError(new Error(`Failed to send ${what}: ${err instanceof Error ? err.message : String(err)}`))
     })
   }
@@ -588,8 +628,8 @@ class LiveKitPipeline implements AgentPipeline {
       const payload = e.detail as Uint8Array | undefined
       if (payload) {
         const data = new Uint8Array(payload)
-        this.room.localParticipant.publishData(data, { reliable: true })
-          .catch(err => logger.warn('Failed to relay data to agent:', err))
+        this.deliver(data, 'relayed data')
+          .catch((err: unknown) => logger.warn('Failed to relay data to agent:', err))
       }
     }) as EventListener
     window.addEventListener('kwami:send_data', this._sendDataHandler)
@@ -1166,7 +1206,7 @@ class LiveKitPipeline implements AgentPipeline {
 
     if (this.agentInRoom()) {
       this.agentJoins = 1
-      await this.room.localParticipant.publishData(data, { reliable: true })
+      await this.deliver(data, 'voice config')
       logger.debug('Config sent to agent')
     } else {
       // Held for the agent's arrival (see `pendingForAgent`).
