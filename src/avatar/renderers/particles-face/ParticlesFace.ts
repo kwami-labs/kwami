@@ -210,8 +210,10 @@ export class ParticlesFace {
   private update(): void {
     if (this.disposed) return
 
-    const elapsed = this.clock.getElapsedTime()
+    // Delta first: getElapsedTime() takes it too, so asking for that one first left nothing
+    // here, and the mouth and the speaking/listening/thinking blends never moved.
     const dt = Math.min(this.clock.getDelta(), 0.05)
+    const elapsed = this.clock.elapsedTime
 
     this.updateAudioAnalysis()
     this.updateBlends(dt)

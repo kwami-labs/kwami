@@ -21,6 +21,8 @@ export class KwamiAudio {
    * we analyse it and let go of it, we never end it.
    */
   private ownsStream = false
+  /** The stream a microphone test is covering, put back when the test ends. */
+  private coveredStream: MediaStream | null = null
   private sourceNode: MediaElementAudioSourceNode | null = null
   private highpassFilter: BiquadFilterNode | null = null
   private isHighpassEnabled = false
@@ -430,8 +432,16 @@ export class KwamiAudio {
     }
 
     if (this.streamSource) {
+      const replaced = this.streamSource.mediaStream
+      if (this.ownsStream) {
+        // A microphone we opened: let go of without this, it stays open with nobody to end it.
+        replaced.getTracks().forEach(track => track.stop())
+      } else if (options?.owned) {
+        this.coveredStream = replaced
+      }
       this.streamSource.disconnect()
     }
+    if (!options?.owned) this.coveredStream = null
 
     if (!this.analyser && this.audioContext) {
       this.analyser = this.audioContext.createAnalyser()
@@ -460,6 +470,7 @@ export class KwamiAudio {
       this.streamSource = null
     }
     this.ownsStream = false
+    this.coveredStream = null
   }
 
   /**
@@ -495,10 +506,15 @@ export class KwamiAudio {
     // Only end tracks we opened. This used to stop whatever stream happened to be attached,
     // so disposing a Kwami killed the agent's live LiveKit audio track for the whole host
     // application — Kwami.wireUp() feeds that remote stream straight into connectMediaStream().
-    if (this.ownsStream && this.streamSource?.mediaStream) {
-      this.streamSource.mediaStream.getTracks().forEach(track => track.stop())
-    }
+    if (!this.ownsStream) return
+    this.streamSource?.mediaStream.getTracks().forEach(track => track.stop())
+
+    // Back to the agent's voice, if the test was made during a call.
+    const covered = this.coveredStream
     this.disconnectMediaStream()
+    if (covered) {
+      this.connectMediaStream(covered).catch(error => logger.error('Failed to restore the stream:', error))
+    }
   }
 
   /**
@@ -585,7 +601,9 @@ export class KwamiAudio {
    */
   dispose(): void {
     this.pause()
+    this.coveredStream = null
     this.stopMicrophoneListening()
+    this.disconnectMediaStream()
     try {
       this.sourceNode?.disconnect()
     } catch {

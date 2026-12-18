@@ -5,6 +5,7 @@ import {
   getEyeIrisPalette,
 } from './config.js'
 import type {
+  EyeIrisAnimationConfig,
   EyeIrisColorConfig,
   EyeIrisConfig,
   EyeIrisOptions,
@@ -12,6 +13,19 @@ import type {
   EyeIrisUniforms,
 } from './types.js'
 import { createFrameGate } from '../../frameCap.js'
+import { getBandLevels } from '../../audio/bandLevels.js'
+
+/**
+ * How much each state livens the iris, as factors over the configured motion. States used to
+ * write their own numbers over the configuration, so what the user set lasted until the next
+ * time the agent spoke.
+ */
+const STATE_MOTION: Record<KwamiState, EyeIrisAnimationConfig> = {
+  idle: { shimmerSpeed: 1, shimmerStrength: 1, patternFlow: 1, patternRotation: 1 },
+  listening: { shimmerSpeed: 1, shimmerStrength: 1.2, patternFlow: 1.5, patternRotation: 1 },
+  thinking: { shimmerSpeed: 1.3, shimmerStrength: 1.55, patternFlow: 2, patternRotation: 2.5 },
+  speaking: { shimmerSpeed: 1, shimmerStrength: 1.65, patternFlow: 2.6, patternRotation: 1 },
+}
 
 export class EyeIris {
   private scene: THREE.Scene
@@ -441,7 +455,14 @@ export class EyeIris {
     // Clamped like ParticlesFace — see the note there; an unclamped delta after a tab
     // regains focus snaps the iris pattern instead of resuming it.
     const dt = Math.min(deltaTime ?? this.clock.getDelta(), 0.05)
-    this.uniforms.uTime.value += dt * (0.5 + this.config.animation.shimmerSpeed)
+    const { animation } = this.config
+    const lively = STATE_MOTION[this.currentState]
+    const patternRotation = animation.patternRotation * lively.patternRotation
+    const shimmerStrength = animation.shimmerStrength * lively.shimmerStrength
+    this.uniforms.uPatternFlow.value = animation.patternFlow * lively.patternFlow
+    this.uniforms.uPatternRotation.value = patternRotation
+    this.uniforms.uShimmerStrength.value = shimmerStrength
+    this.uniforms.uTime.value += dt * (0.5 + animation.shimmerSpeed * lively.shimmerSpeed)
     const t = this.uniforms.uTime.value
     const idleDriftX = Math.sin(t * 0.42) * 0.02 + Math.sin(t * 0.93) * 0.008
     const idleDriftY = Math.cos(t * 0.39) * 0.017 + Math.sin(t * 0.88) * 0.007
@@ -455,7 +476,7 @@ export class EyeIris {
       this.irisMesh.rotation.y = this.followCurrent.x
       this.irisMesh.rotation.x = this.followCurrent.y
     }
-    this.irisMesh.rotation.z = Math.sin(t * 0.31) * (0.006 + this.config.animation.patternRotation * 0.04)
+    this.irisMesh.rotation.z = Math.sin(t * 0.31) * (0.006 + patternRotation * 0.04)
 
     if (this.config.follow.pupilMotion) {
       this.pointerMotionEnergy *= 0.93
@@ -470,7 +491,7 @@ export class EyeIris {
     if (this.config.audioEffects.enabled) {
       let hasSignal = false
       if (this.audio) {
-        const levels = this.getBandLevels(this.audio.getFrequencyData())
+        const levels = getBandLevels(this.audio.getFrequencyData())
         hasSignal = levels.bass > 0.01 || levels.mid > 0.01 || levels.high > 0.01
         this.setAudioLevels(levels.bass, levels.mid, levels.high)
       }
@@ -484,55 +505,14 @@ export class EyeIris {
       const dynamicPupil =
         basePupil + audioDrive * this.config.audioEffects.pupilResponse * 0.9 + motionBoost
       this.uniforms.uPupilRadius.value = THREE.MathUtils.clamp(dynamicPupil, 0.12, 0.5)
-      this.uniforms.uShimmerStrength.value = this.config.animation.shimmerStrength + audioDrive * this.config.audioEffects.shimmerResponse
+      this.uniforms.uShimmerStrength.value = shimmerStrength + audioDrive * this.config.audioEffects.shimmerResponse
     } else {
       this.uniforms.uPupilRadius.value = THREE.MathUtils.clamp(basePupil + motionBoost, 0.12, 0.5)
     }
   }
 
-  private getBandLevels(frequencyData: Uint8Array): { bass: number; mid: number; high: number } {
-    const len = frequencyData.length
-    if (!len) return { bass: 0, mid: 0, high: 0 }
-    const bassEnd = Math.max(1, Math.floor(len * 0.12))
-    const midEnd = Math.max(bassEnd + 1, Math.floor(len * 0.45))
-    let bass = 0
-    let mid = 0
-    let high = 0
-    for (let i = 0; i < len; i++) {
-      const v = (frequencyData[i] ?? 0) / 255
-      if (i < bassEnd) bass += v
-      else if (i < midEnd) mid += v
-      else high += v
-    }
-    const bassCount = bassEnd
-    const midCount = Math.max(1, midEnd - bassEnd)
-    const highCount = Math.max(1, len - midEnd)
-    return {
-      bass: bass / bassCount,
-      mid: mid / midCount,
-      high: high / highCount,
-    }
-  }
-
   public setState(state: KwamiState): void {
     this.currentState = state
-    if (state === 'listening') {
-      this.setShimmerStrength(0.22)
-      this.setPatternFlow(0.36)
-    } else if (state === 'thinking') {
-      this.setShimmerStrength(0.28)
-      this.setShimmerSpeed(0.36)
-      this.setPatternRotation(0.2)
-      this.setPatternFlow(0.48)
-    } else if (state === 'speaking') {
-      this.setShimmerStrength(0.3)
-      this.setPatternFlow(0.62)
-    } else {
-      this.setShimmerStrength(0.18)
-      this.setShimmerSpeed(0.28)
-      this.setPatternRotation(0.08)
-      this.setPatternFlow(0.24)
-    }
   }
 
   public setPalettePreset(preset: EyeIrisPalettePreset): void {
@@ -637,17 +617,14 @@ export class EyeIris {
 
   public setShimmerStrength(value: number): void {
     this.config.animation.shimmerStrength = value
-    this.uniforms.uShimmerStrength.value = value
   }
 
   public setPatternFlow(value: number): void {
     this.config.animation.patternFlow = value
-    this.uniforms.uPatternFlow.value = value
   }
 
   public setPatternRotation(value: number): void {
     this.config.animation.patternRotation = value
-    this.uniforms.uPatternRotation.value = value
   }
 
   public setScale(scale: number): void {

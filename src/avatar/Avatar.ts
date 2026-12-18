@@ -249,6 +249,7 @@ export class Avatar {
         effects: blackHoleConfig.effects,
         audioEffects: blackHoleConfig.audioEffects,
         scale: blackHoleConfig.scale,
+        audio: this.audio,
       }
     )
 

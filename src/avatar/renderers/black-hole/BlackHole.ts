@@ -41,6 +41,18 @@ import {
 } from './materials.js'
 import type { KwamiState } from '../../../types/index.js'
 import { createFrameGate } from '../../frameCap.js'
+import { getBandLevels } from '../../audio/bandLevels.js'
+
+/**
+ * How much each state livens the disk, as factors over the configuration, which the states
+ * must never write to: it is what the user set.
+ */
+const STATE_MOTION: Record<KwamiState, { spin: number; flow: number; reactivity: number }> = {
+  idle: { spin: 1, flow: 1, reactivity: 1 },
+  listening: { spin: 1.6, flow: 1, reactivity: 1.5 },
+  thinking: { spin: 3, flow: 1.5, reactivity: 1 },
+  speaking: { spin: 2, flow: 1, reactivity: 2 },
+}
 
 // Star color palette
 const STAR_PALETTE = [
@@ -80,6 +92,7 @@ export class BlackHole {
   private lensingPass: ShaderPass
   private previousToneMapping: THREE.ToneMapping = THREE.NoToneMapping
   private previousToneMappingExposure = 1
+  private previousCameraZoom = 1
   
   // Configuration
   private config: BlackHoleConfig
@@ -89,12 +102,15 @@ export class BlackHole {
   private blackHoleScreenPos = new THREE.Vector3()
   private disposed = false
   private animationFrameId: number | null = null
+  private currentState: KwamiState = 'idle'
   
   // Audio reactivity
   public audioEffects: BlackHoleConfig['audioEffects']
   private audioBass = 0
   private audioMid = 0
   private audioHigh = 0
+  private audio?: { getFrequencyData: () => Uint8Array }
+  private levelsFed = false
   
   // Orientation (base rotation in radians)
   public orientation = { x: 0, y: 0, z: 0 }
@@ -108,6 +124,7 @@ export class BlackHole {
     this.scene = scene
     this.camera = camera
     this.renderer = renderer
+    this.audio = options.audio
     
     // Merge options with defaults
     const defaults = getDefaultBlackHoleConfig()
@@ -169,6 +186,7 @@ export class BlackHole {
     // at 1.2 exposure, visibly washed out, with nothing to point at.
     this.previousToneMapping = this.renderer.toneMapping
     this.previousToneMappingExposure = this.renderer.toneMappingExposure
+    this.previousCameraZoom = this.camera.zoom
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.2
     
@@ -326,16 +344,21 @@ export class BlackHole {
     this.eventHorizonUniforms.uTime.value = elapsedTime
     this.eventHorizonUniforms.uCameraPosition.value.copy(this.camera.position)
     
+    const lively = STATE_MOTION[this.currentState]
+    this.diskUniforms.uFlowSpeed.value = this.config.disk.flowSpeed * lively.flow
+    
     // Audio reactivity
     if (this.audioEffects.enabled) {
-      this.diskUniforms.uAudioBass.value = this.audioBass * this.audioEffects.bassDiskGlow
-      this.diskUniforms.uAudioMid.value = this.audioMid * this.audioEffects.midDiskSpeed
-      this.starUniforms.uAudioHigh.value = this.audioHigh * this.audioEffects.highStarTwinkle
-      this.eventHorizonUniforms.uAudioBass.value = this.audioBass * this.audioEffects.bassDiskGlow
+      const reactivity = this.audioEffects.reactivity * lively.reactivity
+      const bassGlow = this.audioBass * this.audioEffects.bassDiskGlow * reactivity
+      this.diskUniforms.uAudioBass.value = bassGlow
+      this.diskUniforms.uAudioMid.value = this.audioMid * this.audioEffects.midDiskSpeed * reactivity
+      this.starUniforms.uAudioHigh.value = this.audioHigh * this.audioEffects.highStarTwinkle * reactivity
+      this.eventHorizonUniforms.uAudioBass.value = bassGlow
     }
     
     // Rotate disk
-    this.accretionDiskMesh.rotation.z += dt * this.config.animation.diskRotationSpeed
+    this.accretionDiskMesh.rotation.z += dt * this.config.animation.diskRotationSpeed * lively.spin
     
     // Rotate stars slowly
     this.starPoints.rotation.y += dt * this.config.animation.starsRotationSpeed
@@ -353,8 +376,11 @@ export class BlackHole {
   }
   
   private updateAudio(): void {
-    // Values are set externally via setAudioLevels()
-    // Smoothing is applied in setAudioLevels method
+    if (this.audio && !this.levelsFed) {
+      const { bass, mid, high } = getBandLevels(this.audio.getFrequencyData())
+      this.followLevels(bass, mid, high)
+    }
+    this.levelsFed = false
   }
   
   // =====================================================
@@ -362,30 +388,18 @@ export class BlackHole {
   // =====================================================
   
   public setState(state: KwamiState): void {
-    // Adjust visuals based on state
-    const reactivity = this.config.audioEffects.reactivity
-    switch (state) {
-      case 'listening':
-        this.config.animation.diskRotationSpeed = 0.008
-        this.audioEffects.reactivity = reactivity * 1.5
-        break
-      case 'thinking':
-        this.config.animation.diskRotationSpeed = 0.015
-        this.diskUniforms.uFlowSpeed.value = this.config.disk.flowSpeed * 1.5
-        break
-      case 'speaking':
-        this.config.animation.diskRotationSpeed = 0.01
-        this.audioEffects.reactivity = reactivity * 2.0
-        break
-      case 'idle':
-      default:
-        this.config.animation.diskRotationSpeed = 0.005
-        this.diskUniforms.uFlowSpeed.value = this.config.disk.flowSpeed
-        this.audioEffects.reactivity = reactivity
-    }
+    this.currentState = state
   }
   
+  /**
+   * Feed the levels from outside, once a frame. While a host does, they win over `audio`.
+   */
   public setAudioLevels(bass: number, mid: number, high: number): void {
+    this.levelsFed = true
+    this.followLevels(bass, mid, high)
+  }
+
+  private followLevels(bass: number, mid: number, high: number): void {
     const smoothing = this.audioEffects.smoothing
     this.audioBass = THREE.MathUtils.lerp(this.audioBass, bass, 1 - smoothing)
     this.audioMid = THREE.MathUtils.lerp(this.audioMid, mid, 1 - smoothing)
@@ -488,7 +502,6 @@ export class BlackHole {
   
   public setDiskFlowSpeed(speed: number): void {
     this.config.disk.flowSpeed = speed
-    this.diskUniforms.uFlowSpeed.value = speed
   }
   
   public setDiskNoiseScale(scale: number): void {
@@ -661,6 +674,7 @@ export class BlackHole {
     // Restore the shared renderer to how we found it.
     this.renderer.toneMapping = this.previousToneMapping
     this.renderer.toneMappingExposure = this.previousToneMappingExposure
+    this.setCameraZoom(this.previousCameraZoom)
 
     // Dispose post-processing. EffectComposer.dispose() releases its two render targets and
     // its internal copy pass — it does NOT touch passes added with addPass(), so the

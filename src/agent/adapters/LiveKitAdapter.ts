@@ -23,6 +23,9 @@ import type { VoiceLatencyMetrics, VoicePipelineMetrics } from '../voice/types.j
 import { VoiceSession } from '../voice/VoiceSession.js'
 import { logger } from '../../utils/logger.js'
 
+/** How long connect() waits for the microphone before going on without it (a prompt nobody answers). */
+export const MIC_WAIT_MS = 4000
+
 /**
  * LiveKit Adapter
  * 
@@ -233,6 +236,12 @@ export function isAgentIdentity(identity: string, config?: AgentIdentityConfig):
     (lower.includes('kwami') && !lower.includes('user'))
 }
 
+/** Biggest message sent as one data packet; LiveKit drops those over ~15 KB. */
+export const MAX_AGENT_PACKET_BYTES = 14_000
+
+/** Topic of the text stream that carries a message too big for a data packet. */
+export const AGENT_DATA_STREAM_TOPIC = 'kwami.data'
+
 /**
  * LiveKit Pipeline Implementation
  * 
@@ -252,6 +261,8 @@ class LiveKitPipeline implements AgentPipeline {
   private pendingForAgent: Array<{ data: Uint8Array<ArrayBuffer>; what: string }> = []
   private agentConfig: Uint8Array<ArrayBuffer> | null = null
   private agentJoins = 0
+  /** The text stream being sent, if any. Later messages wait for it (see `deliver`). */
+  private streaming: Promise<void> | null = null
   private localAudioTrack: LocalAudioTrack | null = null
   private agentAudioStream: MediaStream | null = null
   private _sendDataHandler: EventListener | null = null
@@ -305,9 +316,41 @@ class LiveKitPipeline implements AgentPipeline {
       logger.debug(`Agent not in the room yet; queued ${what}`)
       return
     }
-    this.room.localParticipant.publishData(data, { reliable: true }).catch((err: unknown) => {
+    this.deliver(data, what).catch((err: unknown) => {
       this.emitError(new Error(`Failed to send ${what}: ${err instanceof Error ? err.message : String(err)}`))
     })
+  }
+
+  /**
+   * One message to the agent: a data packet, or a text stream when it is too big for one.
+   *
+   * LiveKit drops a data packet over ~15 KB without an error on either side. The full config
+   * carries every tool the app registers (eighty-odd, with their schemas), so it never reached
+   * the agent: each call started on the agent's placeholder voice and without the app's tools,
+   * and only the small updates sent after it got through. A text stream has no size limit; the
+   * agent reads the `AGENT_DATA_STREAM_TOPIC` stream into the same router as the packets.
+   *
+   * A stream takes several packets, so whatever is sent during one waits for it: an update that
+   * overtook the full config would be overwritten by the older values in it.
+   */
+  private async deliver(data: Uint8Array<ArrayBuffer>, what: string): Promise<void> {
+    const room = this.room
+    if (!room) return
+    while (this.streaming) await this.streaming
+    if (this.room !== room) return
+    if (data.byteLength <= MAX_AGENT_PACKET_BYTES) {
+      await room.localParticipant.publishData(data, { reliable: true })
+      return
+    }
+    logger.debug(`Sending ${what} as a text stream (${data.byteLength} bytes)`)
+    const sent = room.localParticipant.sendText(new TextDecoder().decode(data), {
+      topic: AGENT_DATA_STREAM_TOPIC,
+    })
+    const done = () => {
+      this.streaming = null
+    }
+    this.streaming = sent.then(done, done)
+    await sent
   }
 
   /**
@@ -349,7 +392,7 @@ class LiveKitPipeline implements AgentPipeline {
   private publish(message: unknown, what: string): void {
     if (!this.room) return
     const data = new TextEncoder().encode(JSON.stringify(message))
-    this.room.localParticipant.publishData(data, { reliable: true }).catch((err: unknown) => {
+    this.deliver(data, what).catch((err: unknown) => {
       this.emitError(new Error(`Failed to send ${what}: ${err instanceof Error ? err.message : String(err)}`))
     })
   }
@@ -477,13 +520,19 @@ class LiveKitPipeline implements AgentPipeline {
         }
       }
 
-      // Publish local audio track (microphone)
-      if (this.config.audioInputEnabled !== false) {
-        await this.publishMicrophone()
-      }
-
-      // Send voice config to backend agent via data channel
+      // Config first, microphone second. Opening the microphone can wait on a permission
+      // prompt nobody answers (or a device that never opens); with the config behind it the
+      // agent ran on its placeholder, asked for the config again and got nothing to resend,
+      // and the call stayed on "connecting" forever.
       await this.sendVoiceConfig(options)
+
+      // Publish local audio track (microphone). A refusal fails the connect, as before; a
+      // permission prompt nobody answers used to hold it forever, and the command bar sat on
+      // "Conectando..." though typed orders need no microphone. Past MIC_WAIT_MS the connect
+      // goes on and the microphone finishes on its own; a later failure is reported, not fatal.
+      if (this.config.audioInputEnabled !== false) {
+        await this.publishMicrophoneOrMoveOn()
+      }
 
       // Listen for data that the client wants to send back to the agent
       this.setupClientToAgentDataRelay()
@@ -588,8 +637,8 @@ class LiveKitPipeline implements AgentPipeline {
       const payload = e.detail as Uint8Array | undefined
       if (payload) {
         const data = new Uint8Array(payload)
-        this.room.localParticipant.publishData(data, { reliable: true })
-          .catch(err => logger.warn('Failed to relay data to agent:', err))
+        this.deliver(data, 'relayed data')
+          .catch((err: unknown) => logger.warn('Failed to relay data to agent:', err))
       }
     }) as EventListener
     window.addEventListener('kwami:send_data', this._sendDataHandler)
@@ -1094,10 +1143,42 @@ class LiveKitPipeline implements AgentPipeline {
   }
 
   /**
+   * Publish the microphone, waiting at most MIC_WAIT_MS. A failure within that time throws
+   * (the connect fails and is cleaned up); after it, the connect goes on and a later failure
+   * reaches `onError` instead.
+   */
+  private async publishMicrophoneOrMoveOn(): Promise<void> {
+    const room = this.room
+    let settled = false
+    const publishing = this.publishMicrophone().finally(() => {
+      settled = true
+    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const waited = new Promise<'late'>((resolve) => {
+      timer = setTimeout(() => resolve('late'), MIC_WAIT_MS)
+    })
+    try {
+      const outcome = await Promise.race([publishing.then(() => 'done' as const), waited])
+      if (outcome === 'late' && !settled) {
+        logger.warn(`Microphone not open after ${MIC_WAIT_MS} ms: connecting without it for now`)
+        publishing.catch((error: unknown) => {
+          if (this.room !== room) return
+          this.emitError(
+            new Error(`Microphone unavailable: ${error instanceof Error ? error.message : String(error)}`),
+          )
+        })
+      }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /**
    * Publish microphone audio track
    */
   private async publishMicrophone(): Promise<void> {
-    if (!this.room) return
+    const room = this.room
+    if (!room) return
 
     try {
       const tracks = await createLocalTracks({
@@ -1108,6 +1189,12 @@ class LiveKitPipeline implements AgentPipeline {
         },
         video: false,
       })
+      // The permission prompt can be answered after the call ended, or during the next one:
+      // release the microphone instead of leaving it open or publishing it to another room.
+      if (this.room !== room) {
+        for (const track of tracks) track.stop()
+        return
+      }
 
       const audioTrack = tracks.find(t => t.kind === Track.Kind.Audio) as LocalAudioTrack
       if (audioTrack) {
@@ -1119,7 +1206,7 @@ class LiveKitPipeline implements AgentPipeline {
         if (this.config.preConnectBuffer !== false && typeof audioTrack.startPreConnectBuffer === 'function') {
           audioTrack.startPreConnectBuffer()
         }
-        await this.room.localParticipant.publishTrack(audioTrack)
+        await room.localParticipant.publishTrack(audioTrack)
         logger.info('Microphone published')
       }
     } catch (error) {
@@ -1166,7 +1253,7 @@ class LiveKitPipeline implements AgentPipeline {
 
     if (this.agentInRoom()) {
       this.agentJoins = 1
-      await this.room.localParticipant.publishData(data, { reliable: true })
+      await this.deliver(data, 'voice config')
       logger.debug('Config sent to agent')
     } else {
       // Held for the agent's arrival (see `pendingForAgent`).

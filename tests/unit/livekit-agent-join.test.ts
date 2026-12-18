@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoomEvent } from 'livekit-client';
 import type * as LiveKitClient from 'livekit-client';
-import { FakeRemoteParticipant, FakeRoom } from '../helpers/fake-livekit';
+import { FakeRemoteParticipant, FakeRoom, encodeMessage } from '../helpers/fake-livekit';
 
 vi.mock('livekit-client', async (importOriginal) => {
   const actual = await importOriginal<typeof LiveKitClient>();
@@ -116,5 +116,104 @@ describe('an agent that asks for the config', () => {
     window.removeEventListener('kwami:agent_joined', listener);
     expect(types(room)).toEqual(['config', 'config']);
     expect(seen).toEqual([{ rejoin: true }]);
+  });
+});
+
+describe('a microphone that never opens', () => {
+  it('does not hold back the config', async () => {
+    const { createLocalTracks } = await import('livekit-client');
+    // A permission prompt nobody answers: the microphone promise never settles.
+    vi.mocked(createLocalTracks).mockImplementationOnce(() => new Promise(() => {}));
+    const adapter = new LiveKitAdapter({
+      url: 'wss://example.invalid',
+      token: 'test-token',
+      agentIdentity: AGENT,
+    });
+    const pipeline = adapter.createPipeline();
+    void pipeline.connect({ kwamiId: 'k1', kwamiName: 'Kwami', soul: { name: 'Kwami' } });
+    await vi.waitFor(() => expect(FakeRoom.last).toBeDefined());
+    const room = FakeRoom.last;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    agentJoins(room);
+
+    await vi.waitFor(() => expect(types(room)).toEqual(['config']));
+  });
+});
+
+describe('a message too big for one data packet', () => {
+  it('goes to the agent as a text stream, in order with the rest', async () => {
+    const { pipeline, room } = await connect(true);
+    const tools = Array.from({ length: 90 }, (_, i) => ({
+      name: `tool_${i}`,
+      description: 'x'.repeat(200),
+    }));
+    pipeline.sendConfigUpdate('tools', tools);
+    pipeline.sendConfigUpdate('brain', { enabled: true });
+
+    await vi.waitFor(() =>
+      expect(types(room)).toEqual(['config', 'config_update:tools', 'config_update:brain']),
+    );
+    expect(room.streamedTopics).toEqual(['kwami.data']);
+    expect((room.decodePublished()[1] as { config: unknown[] }).config).toHaveLength(90);
+  });
+
+  it('the full config too, when the app registers many tools', async () => {
+    const adapter = new LiveKitAdapter({
+      url: 'wss://example.invalid',
+      token: 'test-token',
+      audioInputEnabled: false,
+      agentIdentity: AGENT,
+    });
+    const pipeline = adapter.createPipeline();
+    const tools = Array.from({ length: 90 }, (_, i) => ({
+      name: `tool_${i}`,
+      description: 'x'.repeat(200),
+      parameters: { type: 'object', properties: {} },
+    }));
+    await pipeline.connect({ kwamiId: 'k1', kwamiName: 'Kwami', tools } as never);
+    const room = FakeRoom.last;
+
+    agentJoins(room);
+    await Promise.resolve();
+
+    expect(types(room)).toEqual(['config']);
+    expect(room.streamedTopics).toEqual(['kwami.data']);
+  });
+
+  it('holds later messages until the stream is out, so none overtakes it', async () => {
+    const { pipeline, room } = await connect(true);
+    let finish: () => void = () => {};
+    room.localParticipant.sendText.mockImplementationOnce(async (text: string) => {
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      room.publishedData.push(new TextEncoder().encode(text));
+    });
+    pipeline.sendConfigUpdate('tools', [{ name: 'big', description: 'x'.repeat(20_000) }]);
+    pipeline.sendConfigUpdate('voice', { tts: 'new' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(types(room)).toEqual(['config']);
+
+    finish();
+
+    await vi.waitFor(() =>
+      expect(types(room)).toEqual(['config', 'config_update:tools', 'config_update:voice']),
+    );
+  });
+
+  it('a tool result too', async () => {
+    const { pipeline, room } = await connect(true);
+    pipeline.setToolExecutor?.(async () => 'x'.repeat(20_000));
+    const agent = room.remoteParticipants.get(AGENT);
+    const call = {
+      type: 'tool_call',
+      toolCallId: 't1',
+      function: { name: 'read_mail', arguments: '{}' },
+    };
+    room.emit(RoomEvent.DataReceived, encodeMessage(call), agent);
+
+    await vi.waitFor(() => expect(types(room)).toEqual(['config', 'tool_result']));
+    expect(room.streamedTopics).toEqual(['kwami.data']);
   });
 });

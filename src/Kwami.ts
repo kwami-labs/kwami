@@ -71,7 +71,7 @@ const kwamiRegistry = new Map<string, Kwami>()
  * // Create a friendly assistant
  * const luna = new Kwami(canvas, {
  *   soul: { name: 'Luna', personality: 'friendly and creative' },
- *   agent: { voice: { llm: { model: 'gpt-4o' } } },
+ *   agent: { voice: { llm: { model: 'gpt-6-luna' } } },
  * })
  * 
  * // Create a professional analyst

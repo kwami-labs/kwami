@@ -15,6 +15,7 @@ export class FakeRoom {
 
   readonly remoteParticipants = new Map<string, FakeRemoteParticipant>();
   readonly publishedData: Uint8Array[] = [];
+  readonly streamedTopics: string[] = [];
   /** RPC method name -> the handler the pipeline registered. */
   readonly rpcHandlers = new Map<string, (data: unknown) => Promise<string>>();
   /** Text-stream topic -> the handler the pipeline registered. */
@@ -31,6 +32,11 @@ export class FakeRoom {
   localParticipant = {
     publishData: vi.fn(async (data: Uint8Array) => {
       this.publishedData.push(data);
+    }),
+    /** A text stream: recorded with the packets, in order, and by topic in `streamedTopics`. */
+    sendText: vi.fn(async (text: string, options?: { topic?: string }) => {
+      this.publishedData.push(new TextEncoder().encode(text));
+      this.streamedTopics.push(options?.topic ?? '');
     }),
     setMicrophoneEnabled: vi.fn(async () => {}),
     publishTrack: vi.fn(async () => {}),

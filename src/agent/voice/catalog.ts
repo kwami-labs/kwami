@@ -52,7 +52,6 @@ export const VOICE_LLM_PROVIDERS: VoiceProviderOption<LLMProvider>[] = [
 export const VOICE_TTS_PROVIDERS: VoiceProviderOption<TTSProvider>[] = [
   { provider: 'cartesia', label: 'Cartesia', icon: 'ph:speaker-high-duotone' },
   { provider: 'elevenlabs', label: 'ElevenLabs', icon: 'ph:waveform-duotone' },
-  { provider: 'openai', label: 'OpenAI TTS', icon: 'simple-icons:openai' },
   { provider: 'deepgram', label: 'Deepgram Aura', icon: 'simple-icons:deepgram' },
   { provider: 'google', label: 'Google Cloud', icon: 'simple-icons:googlecloud' },
 ]
@@ -73,9 +72,7 @@ export const VOICE_STT_MODELS: Partial<Record<STTProvider, VoiceModelOption[]>> 
     { model: 'base', name: 'Base' },
   ],
   openai: [
-    { model: 'whisper-1', name: 'Whisper v1' },
-    { model: 'whisper-large-v3', name: 'Whisper Large v3' },
-    { model: 'whisper-large-v3-turbo', name: 'Whisper Large v3 Turbo' },
+    { model: 'gpt-transcribe', name: 'GPT Transcribe' },
   ],
   assemblyai: [
     { model: 'best', name: 'Best (Recommended)' },
@@ -93,36 +90,26 @@ export const VOICE_STT_MODELS: Partial<Record<STTProvider, VoiceModelOption[]>> 
 
 export const VOICE_LLM_MODELS: Partial<Record<LLMProvider, VoiceModelOption[]>> = {
   openai: [
-    { model: 'gpt-4o', name: 'GPT-4o' },
-    { model: 'gpt-4o-mini', name: 'GPT-4o Mini' },
-    { model: 'gpt-4.1', name: 'GPT-4.1' },
-    { model: 'gpt-4.1-mini', name: 'GPT-4.1 Mini' },
-    { model: 'gpt-4.1-nano', name: 'GPT-4.1 Nano' },
-    { model: 'gpt-4-turbo', name: 'GPT-4 Turbo' },
-    { model: 'gpt-4', name: 'GPT-4' },
-    { model: 'gpt-3.5-turbo', name: 'GPT-3.5 Turbo' },
-    { model: 'o1', name: 'o1 (Reasoning)' },
-    { model: 'o1-mini', name: 'o1 Mini' },
-    { model: 'o3-mini', name: 'o3 Mini' },
+    { model: 'gpt-6-luna', name: 'GPT-6 Luna' },
+    { model: 'gpt-5.2', name: 'GPT-5.2' },
   ],
   gemini: [
-    { model: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash' },
-    { model: 'gemini-2.0-flash-lite', name: 'Gemini 2.0 Flash Lite' },
-    { model: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro' },
-    { model: 'gemini-1.5-flash', name: 'Gemini 1.5 Flash' },
-    { model: 'gemini-1.5-flash-8b', name: 'Gemini 1.5 Flash 8B' },
+    { model: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite' },
+    { model: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash' },
+    { model: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro' },
   ],
   anthropic: [
-    { model: 'claude-3-5-sonnet-latest', name: 'Claude 3.5 Sonnet' },
-    { model: 'claude-3-5-haiku-latest', name: 'Claude 3.5 Haiku' },
-    { model: 'claude-3-opus-latest', name: 'Claude 3 Opus' },
-    { model: 'claude-sonnet-4-20250514', name: 'Claude Sonnet 4' },
+    { model: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' },
+    { model: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' },
+    { model: 'claude-opus-5-5', name: 'Claude Opus 5.5' },
   ],
 }
 
 export const VOICE_TTS_MODELS: Partial<Record<TTSProvider, VoiceModelOption[]>> = {
   cartesia: [
-    { model: 'sonic-2', name: 'Sonic 2 (Latest)' },
+    { model: 'sonic-3.5', name: 'Sonic 3.5' },
+    { model: 'sonic-3', name: 'Sonic 3' },
+    { model: 'sonic-2', name: 'Sonic 2' },
     { model: 'sonic-english', name: 'Sonic English' },
     { model: 'sonic-multilingual', name: 'Sonic Multilingual' },
   ],
@@ -133,11 +120,6 @@ export const VOICE_TTS_MODELS: Partial<Record<TTSProvider, VoiceModelOption[]>> 
     { model: 'eleven_monolingual_v1', name: 'Monolingual v1' },
     { model: 'eleven_flash_v2_5', name: 'Flash v2.5' },
     { model: 'eleven_flash_v2', name: 'Flash v2' },
-  ],
-  openai: [
-    { model: 'tts-1', name: 'TTS-1' },
-    { model: 'tts-1-hd', name: 'TTS-1 HD' },
-    { model: 'gpt-4o-mini-tts', name: 'GPT-4o Mini TTS' },
   ],
   deepgram: [
     { model: 'aura-asteria-en', name: 'Aura Asteria' },
@@ -153,11 +135,13 @@ export const VOICE_TTS_MODELS: Partial<Record<TTSProvider, VoiceModelOption[]>> 
 
 export const VOICE_REALTIME_MODELS: Partial<Record<RealtimeProvider, VoiceModelOption[]>> = {
   openai: [
-    { model: 'gpt-4o-realtime-preview', name: 'GPT-4o Realtime Preview' },
-    { model: 'gpt-4o-realtime-preview-2024-10-01', name: 'GPT-4o Realtime (Oct 2024)' },
-    { model: 'gpt-4o-realtime-preview-2024-12-17', name: 'GPT-4o Realtime (Dec 2024)' },
+    { model: 'gpt-realtime-2.1', name: 'GPT Realtime 2.1' },
+    { model: 'gpt-realtime-2.1-mini', name: 'GPT Realtime 2.1 Mini' },
   ],
-  gemini: [{ model: 'gemini-2.0-flash-exp', name: 'Gemini 2.0 Flash Live' }],
+  gemini: [
+    { model: 'gemini-3.8-live', name: 'Gemini 3.8 Live' },
+    { model: 'gemini-3.1-flash-live-preview', name: 'Gemini 3.1 Flash Live' },
+  ],
 }
 
 export const VOICE_FALLBACK_STT_LANGUAGES: LanguageOption[] = [
@@ -216,11 +200,6 @@ export const VOICE_FALLBACK_TTS_VOICES: Partial<Record<TTSProvider, VoiceOption[
     { id: 'pNInz6obpgDQGcFmaJgB', name: 'Adam', category: 'Male' },
     ...ELEVEN_VOICES.map(({ id, name, gender }) => ({ id, name, category: gender === 'female' ? 'Female ES' : 'Male ES' })),
   ],
-  openai: [
-    { id: 'alloy', name: 'Alloy', category: 'Neutral' },
-    { id: 'nova', name: 'Nova', category: 'Female' },
-    { id: 'onyx', name: 'Onyx', category: 'Male' },
-  ],
   deepgram: [
     { id: 'asteria', name: 'Asteria', category: 'Female' },
     { id: 'zeus', name: 'Zeus', category: 'Male' },
@@ -259,8 +238,8 @@ export const VOICE_UI_PRESETS: VoicePipelineUiPreset[] = [
     title: 'Optimized for lowest latency',
     config: {
       stt: { provider: 'deepgram', model: 'nova-3', language: 'en' },
-      llm: { provider: 'groq', model: 'llama-3.1-8b-instant', temperature: 0.7, maxTokens: 512 },
-      tts: { provider: 'openai', model: 'tts-1', voice: 'nova', speed: 1.0 },
+      llm: { provider: 'groq', model: 'openai/gpt-oss-20b', temperature: 0.7, maxTokens: 512 },
+      tts: { provider: 'cartesia', model: 'sonic-3', voice: '79a125e8-cd45-4c13-8a67-188112f4dd22', speed: 1.0 },
     },
   },
   {
@@ -270,8 +249,8 @@ export const VOICE_UI_PRESETS: VoicePipelineUiPreset[] = [
     title: 'Good balance of speed and quality',
     config: {
       stt: { provider: 'deepgram', model: 'nova-2', language: 'en' },
-      llm: { provider: 'openai', model: 'gpt-4o-mini', temperature: 0.7, maxTokens: 1024 },
-      tts: { provider: 'openai', model: 'tts-1', voice: 'nova', speed: 1.0 },
+      llm: { provider: 'openai', model: 'gpt-6-luna', temperature: 0.7, maxTokens: 1024 },
+      tts: { provider: 'cartesia', model: 'sonic-3', voice: '79a125e8-cd45-4c13-8a67-188112f4dd22', speed: 1.0 },
     },
   },
   {
@@ -281,8 +260,8 @@ export const VOICE_UI_PRESETS: VoicePipelineUiPreset[] = [
     title: 'Best possible quality',
     config: {
       stt: { provider: 'deepgram', model: 'nova-3', language: 'en' },
-      llm: { provider: 'openai', model: 'gpt-4o', temperature: 0.7, maxTokens: 2048 },
-      tts: { provider: 'openai', model: 'tts-1-hd', voice: 'nova', speed: 1.0 },
+      llm: { provider: 'openai', model: 'gpt-5.2', temperature: 0.7, maxTokens: 2048 },
+      tts: { provider: 'cartesia', model: 'sonic-3.5', voice: '79a125e8-cd45-4c13-8a67-188112f4dd22', speed: 1.0 },
     },
   },
 ]
