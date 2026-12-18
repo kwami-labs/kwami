@@ -94,6 +94,44 @@ describe('KwamiAudio stream ownership', () => {
     expect(borrowed.live).toBe(true);
   });
 
+  it('ends the first microphone when a second one replaces it', async () => {
+    const audio = new KwamiAudio();
+    const first = new FakeMediaStream();
+    const second = new FakeMediaStream();
+
+    await attach(audio, first, { owned: true });
+    await attach(audio, second, { owned: true });
+
+    expect(first.live).toBe(false);
+    expect(second.live).toBe(true);
+  });
+
+  it("goes back to the agent's voice when a microphone test made during a call ends", async () => {
+    const audio = new KwamiAudio();
+    const agent = new FakeMediaStream();
+    const microphone = new FakeMediaStream();
+    await attach(audio, agent);
+    await attach(audio, microphone, { owned: true });
+
+    audio.stopMicrophoneListening();
+
+    expect(microphone.live).toBe(false);
+    expect(graphOf(audio).stream).toMatchObject({ mediaStream: agent });
+    expect(agent.live).toBe(true);
+
+    audio.dispose();
+    expect(audio.isStreamConnected()).toBe(false);
+  });
+
+  it("leaves the agent's voice connected when there is no microphone to stop", async () => {
+    const audio = new KwamiAudio();
+    await attach(audio, new FakeMediaStream());
+
+    audio.stopMicrophoneListening();
+
+    expect(audio.isStreamConnected()).toBe(true);
+  });
+
   it('detaches a borrowed stream from the graph even though it does not stop it', async () => {
     const audio = new KwamiAudio();
     const borrowed = new FakeMediaStream();
