@@ -73,7 +73,7 @@ describe('agent dispatch payload', () => {
     expect(payload.skills).toEqual(['wave']);
     expect(payload.voice.descriptors).toEqual({
       stt: 'deepgram/nova-3',
-      llm: 'openai/gpt-4.1-mini',
+      llm: 'openai/gpt-6-luna',
       tts: 'cartesia/sonic-3',
     });
   });

@@ -60,7 +60,7 @@ export interface STTModelOptions {
   // ElevenLabs
   elevenlabs?: 'scribe-v2-realtime'
   // OpenAI Plugin
-  openai?: 'whisper-1' | 'whisper-large-v3'
+  openai?: 'gpt-transcribe'
 }
 
 /** Language codes supported by LiveKit Inference */
@@ -129,16 +129,13 @@ export type LLMProvider = LLMInferenceProvider | LLMPluginProvider
 
 /** OpenAI model options */
 export type OpenAIModel = 
-  | 'gpt-4o' | 'gpt-4o-mini'
-  | 'gpt-4.1' | 'gpt-4.1-mini' | 'gpt-4.1-nano'
-  | 'gpt-5' | 'gpt-5-mini' | 'gpt-5-nano'
+  | 'gpt-6-luna'
   | 'gpt-5.1' | 'gpt-5.2'
 
 /** Gemini model options */
 export type GeminiModel =
-  | 'gemini-3-pro' | 'gemini-3-flash'
-  | 'gemini-2.5-pro' | 'gemini-2.5-flash' | 'gemini-2.5-flash-lite'
-  | 'gemini-2.0-flash' | 'gemini-2.0-flash-lite'
+  | 'gemini-3.5-flash-lite' | 'gemini-3.6-flash' | 'gemini-3.1-pro-preview'
+  | 'gemini-2.5-pro' | 'gemini-2.5-flash-lite'
 
 /** LLM Configuration */
 export interface LLMConfig {
@@ -205,7 +202,6 @@ export interface TTSModelOptions {
   elevenlabs?: 'eleven_turbo_v2_5' | 'eleven_turbo_v2' | 'eleven_multilingual_v2'
   rime?: 'arcana' | 'mist'
   inworld?: 'inworld-tts-1'
-  openai?: 'tts-1' | 'tts-1-hd'
 }
 
 /** Preset voice options with common voice IDs */
@@ -427,7 +423,7 @@ export function getVoicePipelinePreset(preset: VoicePipelinePreset): Partial<Voi
       return {
         type: 'stt-llm-tts',
         stt: { provider: 'deepgram', model: 'nova-3', useInference: true },
-        llm: { provider: 'openai', model: 'gpt-4.1-mini', useInference: true },
+        llm: { provider: 'openai', model: 'gpt-6-luna', useInference: true },
         tts: { provider: 'cartesia', model: 'sonic-3', useInference: true },
         enhancements: { preemptiveGeneration: true }
       }
@@ -435,14 +431,14 @@ export function getVoicePipelinePreset(preset: VoicePipelinePreset): Partial<Voi
       return {
         type: 'stt-llm-tts',
         stt: { provider: 'assemblyai', model: 'universal-streaming', useInference: true },
-        llm: { provider: 'openai', model: 'gpt-4o', useInference: true },
+        llm: { provider: 'openai', model: 'gpt-5.2', useInference: true },
         tts: { provider: 'elevenlabs', model: 'eleven_turbo_v2_5', useInference: true },
       }
     case 'balanced':
       return {
         type: 'stt-llm-tts',
         stt: { provider: 'deepgram', model: 'nova-3', useInference: true },
-        llm: { provider: 'openai', model: 'gpt-4.1-mini', useInference: true },
+        llm: { provider: 'openai', model: 'gpt-6-luna', useInference: true },
         tts: { provider: 'cartesia', model: 'sonic-3', useInference: true },
       }
     case 'realtime':
@@ -454,7 +450,7 @@ export function getVoicePipelinePreset(preset: VoicePipelinePreset): Partial<Voi
       return {
         type: 'stt-llm-tts',
         stt: { provider: 'deepgram', model: 'nova-3', language: 'multi', useInference: true },
-        llm: { provider: 'openai', model: 'gpt-4.1-mini', useInference: true },
+        llm: { provider: 'openai', model: 'gpt-6-luna', useInference: true },
         tts: { provider: 'elevenlabs', model: 'eleven_multilingual_v2', useInference: true },
         enhancements: { turnDetection: { model: 'multilingual' } }
       }
@@ -491,7 +487,7 @@ export function buildTTSDescriptor(provider: TTSProvider, model: string, voice?:
 
 /**
  * Build an LLM descriptor string
- * @example buildLLMDescriptor('openai', 'gpt-4.1-mini') => 'openai/gpt-4.1-mini'
+ * @example buildLLMDescriptor('openai', 'gpt-6-luna') => 'openai/gpt-6-luna'
  */
 export function buildLLMDescriptor(provider: LLMProvider, model: string): string {
   return `${provider}/${model}`

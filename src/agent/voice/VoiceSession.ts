@@ -83,7 +83,7 @@ export interface VoiceSessionOptions {
  * const session = new VoiceSession({
  *   pipeline: {
  *     stt: { provider: 'deepgram', model: 'nova-3', language: 'en' },
- *     llm: { provider: 'openai', model: 'gpt-4.1-mini' },
+ *     llm: { provider: 'openai', model: 'gpt-6-luna' },
  *     tts: { provider: 'cartesia', model: 'sonic-3', voice: '9626c31c-bec5-4cca-baa8-f8ba9e84c8bc' },
  *     enhancements: {
  *       turnDetection: { enabled: true, model: 'multilingual' },
