@@ -101,6 +101,8 @@ export interface BlackHoleOptions {
   effects?: Partial<BlackHoleEffectsConfig>
   audioEffects?: Partial<BlackHoleAudioEffects>
   scale?: number
+  /** What the hole moves to: the agent's voice or the music. */
+  audio?: { getFrequencyData: () => Uint8Array }
 }
 
 // Color scheme presets
