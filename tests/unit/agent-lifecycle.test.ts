@@ -305,3 +305,59 @@ describe('Agent.updateVoiceConfig', () => {
     expect(agent.getVoiceConfig()?.type).toBe('realtime');
   });
 });
+
+describe('Agent.connect with a microphone prompt nobody answers', () => {
+  it('connects without the microphone after a while, so typed orders work', async () => {
+    vi.useFakeTimers();
+    try {
+      let refuse: (e: Error) => void = () => {};
+      createLocalTracks.mockReturnValue(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }) as never,
+      );
+      const agent = newAgent({ audioInputEnabled: true });
+      const onError = vi.fn();
+      agent.onError(onError);
+
+      const connecting = agent.connect({ kwamiId: 'k1' });
+      await vi.advanceTimersByTimeAsync(4100);
+      await connecting;
+      expect(agent.isConnected()).toBe(true);
+
+      // The prompt is refused later: reported, not fatal.
+      refuse(new Error('NotAllowedError: Permission denied'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(onError).toHaveBeenCalled();
+      expect(agent.isConnected()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('releases a microphone allowed after the call ended', async () => {
+    let allow: (tracks: unknown[]) => void = () => {};
+    createLocalTracks.mockReturnValue(
+      new Promise((resolve) => {
+        allow = resolve;
+      }) as never,
+    );
+    const agent = newAgent({ audioInputEnabled: true });
+    vi.useFakeTimers();
+    try {
+      const connecting = agent.connect({ kwamiId: 'k1' });
+      await vi.advanceTimersByTimeAsync(4100);
+      await connecting;
+    } finally {
+      vi.useRealTimers();
+    }
+    const room = FakeRoom.last;
+    await agent.disconnect();
+
+    const track = { kind: 'audio', stop: vi.fn() };
+    allow([track]);
+
+    await vi.waitFor(() => expect(track.stop).toHaveBeenCalled());
+    expect(room.localParticipant.publishTrack).not.toHaveBeenCalled();
+  });
+});

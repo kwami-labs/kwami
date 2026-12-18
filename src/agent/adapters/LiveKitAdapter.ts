@@ -23,6 +23,9 @@ import type { VoiceLatencyMetrics, VoicePipelineMetrics } from '../voice/types.j
 import { VoiceSession } from '../voice/VoiceSession.js'
 import { logger } from '../../utils/logger.js'
 
+/** How long connect() waits for the microphone before going on without it (a prompt nobody answers). */
+export const MIC_WAIT_MS = 4000
+
 /**
  * LiveKit Adapter
  * 
@@ -517,13 +520,19 @@ class LiveKitPipeline implements AgentPipeline {
         }
       }
 
-      // Publish local audio track (microphone)
-      if (this.config.audioInputEnabled !== false) {
-        await this.publishMicrophone()
-      }
-
-      // Send voice config to backend agent via data channel
+      // Config first, microphone second. Opening the microphone can wait on a permission
+      // prompt nobody answers (or a device that never opens); with the config behind it the
+      // agent ran on its placeholder, asked for the config again and got nothing to resend,
+      // and the call stayed on "connecting" forever.
       await this.sendVoiceConfig(options)
+
+      // Publish local audio track (microphone). A refusal fails the connect, as before; a
+      // permission prompt nobody answers used to hold it forever, and the command bar sat on
+      // "Conectando..." though typed orders need no microphone. Past MIC_WAIT_MS the connect
+      // goes on and the microphone finishes on its own; a later failure is reported, not fatal.
+      if (this.config.audioInputEnabled !== false) {
+        await this.publishMicrophoneOrMoveOn()
+      }
 
       // Listen for data that the client wants to send back to the agent
       this.setupClientToAgentDataRelay()
@@ -1134,10 +1143,42 @@ class LiveKitPipeline implements AgentPipeline {
   }
 
   /**
+   * Publish the microphone, waiting at most MIC_WAIT_MS. A failure within that time throws
+   * (the connect fails and is cleaned up); after it, the connect goes on and a later failure
+   * reaches `onError` instead.
+   */
+  private async publishMicrophoneOrMoveOn(): Promise<void> {
+    const room = this.room
+    let settled = false
+    const publishing = this.publishMicrophone().finally(() => {
+      settled = true
+    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const waited = new Promise<'late'>((resolve) => {
+      timer = setTimeout(() => resolve('late'), MIC_WAIT_MS)
+    })
+    try {
+      const outcome = await Promise.race([publishing.then(() => 'done' as const), waited])
+      if (outcome === 'late' && !settled) {
+        logger.warn(`Microphone not open after ${MIC_WAIT_MS} ms: connecting without it for now`)
+        publishing.catch((error: unknown) => {
+          if (this.room !== room) return
+          this.emitError(
+            new Error(`Microphone unavailable: ${error instanceof Error ? error.message : String(error)}`),
+          )
+        })
+      }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /**
    * Publish microphone audio track
    */
   private async publishMicrophone(): Promise<void> {
-    if (!this.room) return
+    const room = this.room
+    if (!room) return
 
     try {
       const tracks = await createLocalTracks({
@@ -1148,6 +1189,12 @@ class LiveKitPipeline implements AgentPipeline {
         },
         video: false,
       })
+      // The permission prompt can be answered after the call ended, or during the next one:
+      // release the microphone instead of leaving it open or publishing it to another room.
+      if (this.room !== room) {
+        for (const track of tracks) track.stop()
+        return
+      }
 
       const audioTrack = tracks.find(t => t.kind === Track.Kind.Audio) as LocalAudioTrack
       if (audioTrack) {
@@ -1159,7 +1206,7 @@ class LiveKitPipeline implements AgentPipeline {
         if (this.config.preConnectBuffer !== false && typeof audioTrack.startPreConnectBuffer === 'function') {
           audioTrack.startPreConnectBuffer()
         }
-        await this.room.localParticipant.publishTrack(audioTrack)
+        await room.localParticipant.publishTrack(audioTrack)
         logger.info('Microphone published')
       }
     } catch (error) {
