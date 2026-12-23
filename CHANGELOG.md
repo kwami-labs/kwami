@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 New releases are prepended by semantic-release from Conventional Commits. Historical
 entries below the automation baseline were reconstructed from git history.
 
+## [2.5.0-dev.1](https://github.com/kwami-labs/kwami/compare/v2.4.2-dev.1...v2.5.0-dev.1) (2026-12-23)
+
+### Features
+
+* **agent:** send configs of any size and replace retired models ([#192](https://github.com/kwami-labs/kwami/issues/192)) ([fc1b6a7](https://github.com/kwami-labs/kwami/commit/fc1b6a7f480e7f9e76cbdb6cef31b19555b5387d))
+
+### Bug Fixes
+
+* **tools:** drop an MCP server's tools when it disconnects ([#191](https://github.com/kwami-labs/kwami/issues/191)) ([d889c19](https://github.com/kwami-labs/kwami/commit/d889c193e4f8d35368fc737219ad7234c2504569))
+
 ## [2.4.2-dev.1](https://github.com/kwami-labs/kwami/compare/v2.4.1...v2.4.2-dev.1) (2026-12-05)
 
 ### Build & Dependencies
